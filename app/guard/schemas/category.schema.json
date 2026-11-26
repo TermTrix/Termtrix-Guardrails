@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "required": ["category_name", "default_action"],
+  "additionalProperties": false,
+  "properties": {
+    "category_name": { "type": "string" },
+    "description": { "type": "string" },
+    "default_action": { "enum": ["BLOCK", "REVIEW", "REDACT", "ALLOW"] },
+    "identifier_words": { "type": "array", "items": { "type": "string" } },
+    "additional_block_words": { "type": "array", "items": { "type": "string" } },
+    "always_block_keywords": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["keyword", "severity"],
+        "properties": {
+          "keyword": { "type": "string" },
+          "severity": { "enum": ["low", "medium", "high"] }
+        }
+      }
+    },
+    "regex_patterns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "pattern", "severity"],
+        "properties": {
+          "name": { "type": "string" },
+          "pattern": { "type": "string" },
+          "severity": { "enum": ["low", "medium", "high"] }
+        }
+      }
+  },
+    "exceptions": { "type": "array", "items": { "type": "string" } },
+    "leet_normalization": { "type": "boolean" }
+  }
+}

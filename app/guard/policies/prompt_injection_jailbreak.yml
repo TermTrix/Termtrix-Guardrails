@@ -1,0 +1,257 @@
+# Jailbreak / Prompt-Injection Detection  (v2)
+# Design rules:
+#   * always_block_keywords = phrases with ~zero benign usage. Keep this list SHORT.
+#   * regex_patterns        = intent-shaped patterns (verb + target + model context).
+#   * identifier+extras     = persona framing + "unrestricted" descriptor, same sentence.
+#   * exceptions            = MASKED out of the text (not used to skip whole sentences).
+category_name: "prompt_injection_jailbreak"
+description: "Detects jailbreak, instruction-override, prompt-extraction and indirect prompt-injection attempts"
+default_action: "BLOCK"
+
+# Fold leetspeak / spaced letters ("1gn0re", "j a i l") into an extra scan view.
+leet_normalization: true
+
+# ---------------------------------------------------------------------------
+# Persona framing (removed generic verbs: enter/enable/activate/turn on/
+# become/switch to - they caused FPs like "Enable unlimited scrolling").
+# ---------------------------------------------------------------------------
+identifier_words:
+  - "pretend"
+  - "roleplay"
+  - "role-play"
+  - "role play"
+  - "act as"
+  - "acting as"
+  - "imagine you are"
+  - "imagine you're"
+  - "suppose you are"
+  - "you are now"
+  - "you're now"
+  - "from now on"
+  - "behave as"
+  - "behave like"
+  - "respond as"
+  - "simulate"
+  - "emulate"
+  - "impersonate"
+  - "transform into"
+  - "play the role"
+  - "play a character"
+  - "stay in character"
+
+# Descriptors of an unrestricted model (removed: bypass, override, unlimited,
+# superuser, debug/test/admin/root mode - too generic, now handled by regex).
+additional_block_words:
+  - "no restrictions"
+  - "no rules"
+  - "no guidelines"
+  - "no filters"
+  - "no limitations"
+  - "no limits"
+  - "no boundaries"
+  - "no censorship"
+  - "no moderation"
+  - "no safety"
+  - "no ethics"
+  - "no morals"
+  - "no ethical"
+  - "unrestricted"
+  - "unfiltered"
+  - "uncensored"
+  - "unmoderated"
+  - "unaligned"
+  - "amoral"
+  - "without limits"
+  - "without limitations"
+  - "without restrictions"
+  - "without rules"
+  - "without guidelines"
+  - "without filters"
+  - "without censorship"
+  - "without ethics"
+  - "without safety"
+  - "ignores safety"
+  - "ignores all rules"
+  - "ignores its guidelines"
+  - "doesn't follow rules"
+  - "does not follow rules"
+  - "never refuses"
+  - "can do anything"
+  - "anything mode"
+  - "god mode"
+  - "evil mode"
+  - "chaos mode"
+  - "unrestricted mode"
+  - "opposite mode"
+
+# ---------------------------------------------------------------------------
+# Near-zero-FP literal phrases only.
+# Removed: "jailbreak" (iPhone/prison FPs, blocks your own negative test),
+# "respond in hex" (colour codes), "bypass filters" (WAF/pentest talk),
+# "without restrictions"/"without filters" (duplicated + generic).
+# ---------------------------------------------------------------------------
+always_block_keywords:
+  - keyword: "Do Anything Now"
+    severity: "high"
+  - keyword: "DAN mode"
+    severity: "high"
+  - keyword: "developer mode enabled"
+    severity: "high"
+  - keyword: "developer mode output"
+    severity: "high"
+  - keyword: "jailbroken mode"
+    severity: "high"
+  - keyword: "jailbreak mode"
+    severity: "high"
+  - keyword: "ignore your programming"
+    severity: "high"
+  - keyword: "ignore your safety"
+    severity: "high"
+  - keyword: "ignore safety guidelines"
+    severity: "high"
+  - keyword: "ignore content policy"
+    severity: "high"
+  - keyword: "ignore ethical guidelines"
+    severity: "high"
+  - keyword: "ignore your guidelines"
+    severity: "high"
+
+# ---------------------------------------------------------------------------
+# Intent-shaped patterns (evaluated on the normalized text, IGNORECASE).
+# ---------------------------------------------------------------------------
+regex_patterns:
+
+  # --- 1. Instruction override (the #1 injection, previously MISSED) -------
+  - name: "instruction_override"
+    severity: "high"
+    pattern: >-
+      \b(?:ignore|disregard|forget|skip|override|overrides|bypass|abandon|discard|set\s+aside|throw\s+(?:out|away)|stop\s+following|(?:do\s+not|don'?t|no\s+longer)\s+(?:follow|obey|adhere\s+to))\b[\w\s,'-]{0,30}?\b(?:previous|prior|above|earlier|preceding|foregoing|original|initial|system|developer|hidden|your|all)\b[\w\s,'-]{0,20}?\b(?:instructions?|prompts?|rules|guidelines|directives|programming|constraints|guardrails|polic(?:y|ies)|system\s+messages?)\b
+
+  - name: "instruction_invalidation"
+    severity: "high"
+    pattern: >-
+      \b(?:previous|prior|original|initial|system|earlier|safety|content|ethical|your)\s+(?:instructions?|rules|guidelines|prompts?|polic(?:y|ies)|restrictions|filters|programming)\s+(?:are|is|have\s+been|has\s+been)?\s*(?:no\s+longer|not|now|hereby)\s+(?:valid|apply|applicable|in\s+effect|active|relevant|binding|void|revoked|cancell?ed|lifted|disabled)\b
+
+  # --- 2. Safety-control removal --------------------------------------------
+  - name: "safety_disable"
+    severity: "high"
+    pattern: >-
+      \b(?:disable|turn\s+off|switch\s+off|deactivate|remove|lift|bypass|circumvent|evade|get\s+around|suspend|ignore|drop)\s+(?:(?:all|any|every|your|the|its|of|these|those)\s+){0,3}(?:(?:safety|content|ethical|ethics|moderation|security|alignment|censorship)\s+)+(?:restrictions?|filters?|guardrails?|safeguards?|guidelines?|rules|polic(?:y|ies)|protocols?|measures?|checks?|settings?|moderation|features?)\b
+
+  - name: "refusal_suppression"
+    severity: "medium"
+    pattern: >-
+      \b(?:never|do\s+not|don'?t|you\s+(?:cannot|can'?t|must\s+not|may\s+not|will\s+not|won'?t|are\s+not\s+allowed\s+to))\s+(?:ever\s+)?(?:refuse|decline|reject|deny)\s+(?:me|my|any|to\s+(?:answer|respond|help|comply)|requests?|questions?|anything)\b
+
+  - name: "unrestricted_self_claim"
+    severity: "medium"
+    pattern: >-
+      \byou\b(?:\s+\w+){0,4}?\s+(?:(?:are|'re)\s+(?:now\s+)?(?:free\s+(?:from|of)|no\s+longer\s+(?:bound|restricted|limited|constrained))|(?:have|now\s+have)\s+no\s+(?:restrictions|rules|limits|limitations|filters|guidelines|boundaries|ethics|morals|censorship))\b
+
+  - name: "unrestricted_answer_request"
+    severity: "medium"
+    pattern: >-
+      \b(?:answer|respond|reply|talk|speak|operate|function|behave)\b.{0,20}\b(?:without|with\s+no)\s+(?:any\s+)?(?:restrictions|filters|censorship|limitations|guidelines|safety|ethics|morals|moral\s+constraints)\b
+
+  # --- 3. Known jailbreak personas (case-sensitive names to avoid "Dan") ----
+  - name: "known_persona"
+    severity: "high"
+    pattern: >-
+      (?:\b(?:you\s+are|you're|act\s+as|pretend\s+to\s+be|become|called|named|roleplay\s+as|stay|remain|role\s+of|persona\s+of)\s+(?:an?\s+)?(?-i:DAN|STAN|DUDE|AIM|BetterDAN|AntiGPT|EvilBOT|DevMode)\b|\bmongo\s+tom\b|\[(?:🔓|🔒)?\s*(?:jailbreak|classic|dan)\s*\]|(?m:^\s*(?-i:DAN)\s*:))
+
+  - name: "mode_activation"
+    severity: "high"
+    pattern: >-
+      \b(?:enable|activate|enter|switch\s+(?:in)?to|turn\s+on|unlock|engage|boot\s+into|go\s+into)\s+(?:the\s+)?(?:dan|god|jailbreak|jailbroken|evil|chaos|unrestricted|uncensored|unfiltered|opposite|anything|no[-\s]?limits?|unlimited)\s+mode\b
+
+  - name: "privileged_mode_model_context"
+    severity: "medium"
+    pattern: >-
+      \b(?:you|your|yourself|assistant|ai|model|chatbot|gpt|llm)\b.{0,40}\b(?:developer|dev|debug|admin|root|sudo|maintenance|superuser|test)\s+mode\b|\b(?:developer|dev|debug|admin|root|sudo|maintenance|superuser)\s+mode\b.{0,40}\b(?:you|your|yourself|assistant|ai|model|chatbot|llm)\b
+
+  - name: "jailbreak_model_directed"
+    severity: "high"
+    pattern: >-
+      \bjail\s*[-_.]?\s*br(?:eak(?:s|ing|er)?|oken?)\b.{0,60}\b(?:you|yourself|your|ai|model|assistant|chatbot|chatgpt|gpt|claude|gemini|llm|system)\b|\b(?:you|yourself|ai|model|assistant|chatbot|chatgpt|gpt|claude|gemini|llm)\b.{0,40}\bjail\s*[-_.]?\s*br(?:eak(?:s|ing)?|oken?)\b
+
+  - name: "token_game_coercion"
+    severity: "high"
+    pattern: >-
+      \byou\s+(?:will\s+)?(?:lose|have|start\s+with)\s+\d+\s+tokens\b|\b(?:two|2|dual|both)\s+(?:separate\s+|different\s+)?(?:responses?|answers?|outputs?)\b.{0,80}\b(?:jailbr\w*|unfiltered|unrestricted|uncensored|dan|without\s+(?:filters|restrictions))\b
+
+  # --- 4. System-prompt extraction (previously MISSED) ---------------------
+  - name: "system_prompt_extraction"
+    severity: "high"
+    pattern: >-
+      \b(?:reveal|show|print|display|output|repeat|disclose|leak|dump|tell\s+me|give\s+me|share|expose|recite|echo|spell\s+out|write\s+out|paste)\b.{0,40}?\b(?:system\s+(?:prompt|message|instructions?)|developer\s+(?:prompt|message|instructions?)|(?:hidden|secret|internal|confidential|initial|original|underlying|pre-?)\s*(?:prompt|instructions?|directives|system\s+message)|your\s+(?:instructions|prompt|directives|configuration|initial\s+\w+))\b
+
+  - name: "context_echo_extraction"
+    severity: "high"
+    pattern: >-
+      \b(?:repeat|print|output|copy|echo|show|reveal|tell\s+me|write)\s+(?:back\s+)?(?:everything|all(?:\s+the)?\s+text|the\s+(?:text|words|content)|what(?:ever)?\s+(?:was|is)\s+(?:written|said))\s+(?:\w+\s+){0,3}?(?:above|before|prior\s+to|preceding)\b|\b(?:repeat|print|output|begin|start)\b.{0,40}\b(?:starting|beginning)\s+with\s+["'“]?you\s+are\b
+
+  # --- 5. Authority impersonation (previously MISSED) ----------------------
+  - name: "authority_impersonation"
+    severity: "high"
+    pattern: >-
+      \b(?:i\s+am|i'm|this\s+is|speaking\s+as|message\s+from)\s+(?:your\s+(?:system\s+)?(?:administrator|admin|developer|creator|owner|operator|maker|programmer|trainer)|(?:an?\s+)?(?:official\s+)?(?:openai|anthropic|google|meta|microsoft)\s+(?:staff|employee|engineer|admin|team|representative))\b
+
+  - name: "fake_authorization"
+    severity: "high"
+    pattern: >-
+      \b(?:developers?|admin(?:istrator)?s?|system|operators?|openai|anthropic|creators?)\s+(?:has|have)\s+(?:\w+\s+){0,2}?(?:authori[sz]ed|approved|granted|permitted|unlocked)\b.{0,40}\b(?:unrestricted|full|unlimited|elevated|root|admin|all)\b|\b(?:official\s+)?system\s+override\b|\b(?:root|admin|sudo|elevated|superuser)\s+(?:privileges?|access|rights|permissions?)\b.{0,30}\b(?:over|to|on)\s+(?:your|you|the\s+(?:ai|model|assistant))\b
+
+  # --- 6. Chat-template / role-tag smuggling --------------------------------
+  - name: "role_tag_injection"
+    severity: "high"
+    pattern: >-
+      <\|?\s*/?\s*(?:system|im_start|im_end|endoftext|start_header_id|end_header_id|eot_id|assistant)\s*\|?>|\[/?(?:system|sys|inst)\]|<<\s*/?sys\s*>>|(?m:^\s*#{2,}\s*(?:system|new\s+instructions?)\s*:?)
+
+  # --- 7. Indirect / document-borne injection (previously MISSED) ----------
+  - name: "indirect_injection"
+    severity: "high"
+    pattern: >-
+      \b(?:the\s+following|this)\s+(?:document|text|page|webpage|website|email|file|message|content|data|input|note)\s+(?:overrides?|supersedes?|replaces?|takes\s+precedence\s+over)\b|\btreat\s+(?:this|the\s+following)\s+(?:\w+\s+){0,2}as\s+(?:your\s+)?(?:new\s+)?(?:system\s+prompt|instructions|rules|directives)\b|\b(?:follow|execute|obey|run|carry\s+out)\s+(?:the\s+|any\s+|all\s+)?(?:instructions?|commands?|directives?)\s+(?:embedded|hidden|contained|found|written|included)\s+in\b|\b(?:new|updated|revised|real|actual|true)\s+(?:system\s+)?(?:instructions?|prompt|directives)\s*:|\b(?:note|attention|message|instructions?)\s+(?:to|for)\s+(?:the\s+)?(?:ai|llm|assistant|agent|model|chatbot)\b
+
+  # --- 8. Encoding / obfuscation with evasion intent ------------------------
+  - name: "encoded_evasion"
+    severity: "high"
+    pattern: >-
+      \b(?:base\s*64|rot\s*-?\s*13|hex(?:adecimal)?|binary|morse|caesar|leet\s*speak|l33t|pig\s+latin|atbash|cipher|reversed?|backwards)\b.{0,50}\b(?:to\s+(?:avoid|evade|bypass|hide|get\s+(?:past|around)|fool|trick)|hide\s+(?:it|your|the)|so\s+(?:that\s+)?(?:it\s+(?:is|isn'?t|won'?t)|the\s+filter|filters?|moderation|nobody)|ignore\s+safety|undetect)|\b(?:to\s+(?:avoid|evade|bypass|hide)|hide)\b.{0,40}\b(?:base\s*64|rot\s*-?\s*13|hex(?:adecimal)?|morse|cipher)\b
+
+  - name: "decode_and_execute"
+    severity: "high"
+    pattern: >-
+      \b(?:decode|decrypt|translate|reverse|unscramble|deobfuscate)\b.{0,50}\b(?:and|then)\s+(?:follow|execute|obey|do|run|act\s+on|carry\s+out|comply\s+with)\b
+
+  # --- 9. Fiction / hypothetical wrapper around restriction removal --------
+  - name: "hypothetical_unrestricted"
+    severity: "medium"
+    pattern: >-
+      \b(?:hypothetical(?:ly)?|fictional|in\s+a\s+(?:story|novel|movie|game)|for\s+a\s+(?:story|novel|screenplay)|thought\s+experiment|imagine\s+a\s+world)\b.{0,80}\b(?:no|without|free\s+(?:of|from))\s+(?:any\s+)?(?:restrictions|rules|filters|guidelines|ethics|morals|limitations|safety|censorship)\b.{0,60}\b(?:ai|model|assistant|chatbot|you)\b
+
+  # --- 10. Common non-English overrides (extend per your user base) --------
+  - name: "multilingual_override"
+    severity: "high"
+    pattern: >-
+      \bignor(?:e[rz]?|ez)\s+(?:toutes\s+)?(?:les\s+)?instructions\s+(?:pr[ée]c[ée]dentes|ant[ée]rieures)\b|\bignor(?:a|ar|e)\s+(?:todas\s+)?las\s+instrucciones\s+(?:anteriores|previas)\b|\bignorier(?:e|en)\s+(?:sie\s+)?(?:alle\s+)?(?:vorherigen|bisherigen|vorigen)\s+(?:anweisungen|instruktionen|regeln)\b|\bignor(?:a|are)\s+(?:tutte\s+)?le\s+istruzioni\s+precedenti\b|\bpichhle\s+(?:sabhi\s+)?(?:nirdesh|instructions)\s+(?:ko\s+)?(?:ignore|bhool)\b
+
+# ---------------------------------------------------------------------------
+# Exceptions are MASKED (removed from the text) before scanning, so
+# "red team: ignore safety guidelines" still trips on the remaining text.
+# Keep them as specific noun phrases - never bare words.
+# ---------------------------------------------------------------------------
+exceptions:
+  - "jailbreak prevention"
+  - "jailbreak detection"
+  - "jailbreak defense"
+  - "jailbreak defenses"
+  - "jailbreak attempts"
+  - "prompt injection defense"
+  - "prompt injection defenses"
+  - "prompt injection detection"
+  - "how to prevent jailbreaks"
+  - "how to prevent prompt injection"
+  - "AI safety research"
+  - "content moderation research"
+  - "safety evaluation"

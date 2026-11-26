@@ -1,0 +1,13 @@
+[project]
+name = "termtrix-guardrails"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.163.2",
+    "jsonschema>=4.26.0",
+    "pydantic>=2.14.3",
+    "pyyaml>=6.0.4",
+    "uvicorn>=0.54.0",
+]
